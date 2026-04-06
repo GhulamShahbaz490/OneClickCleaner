@@ -1,0 +1,63 @@
+@inject WPFApplication.Services.WindowService WindowService
+
+<MudThemeProvider Theme="@_theme" IsDarkMode="true" />
+<MudPopoverProvider />
+<MudDialogProvider />
+<MudSnackbarProvider />
+
+<MudLayout>
+    <MudAppBar Elevation="0" Dense="true" Style="background: linear-gradient(135deg, #0f0c29, #302b63, #24243e);">
+        <div @onmousedown="OnTitleBarDrag"
+             style="display:flex; align-items:center; flex:1; cursor:default; user-select:none; -webkit-user-select:none; height:100%;">
+            <MudIcon Icon="@Icons.Material.Filled.CleaningServices" Size="Size.Small" Class="mr-2" Style="color: #00e5ff; pointer-events:none;" />
+            <MudText Typo="Typo.h6" Style="font-weight: 700; letter-spacing: 1.5px; color: #00e5ff; pointer-events:none;">OneClickCleaner</MudText>
+        </div>
+        <MudText Typo="Typo.caption" Style="opacity:0.5;" Class="mr-2">v2.0</MudText>
+        <MudIconButton Icon="@Icons.Material.Filled.Remove" Style="color:#a0a0b8;" Size="Size.Small"
+                       OnClick="@(() => WindowService.Minimize())" Title="Minimize" />
+        <MudIconButton Icon="@(WindowService.IsMaximized ? Icons.Material.Filled.FilterNone : Icons.Material.Filled.CropSquare)"
+                       Style="color:#a0a0b8;" Size="Size.Small"
+                       OnClick="@(() => WindowService.ToggleMaximize())" Title="Maximize" />
+        <MudIconButton Icon="@Icons.Material.Filled.Close" Style="color:#ff5252;" Size="Size.Small"
+                       OnClick="@(() => WindowService.Close())" Title="Close" />
+    </MudAppBar>
+    <MudMainContent Class="pt-14 px-4 pb-4">
+        <Dashboard />
+    </MudMainContent>
+</MudLayout>
+
+@code {
+    private void OnTitleBarDrag(MouseEventArgs e)
+    {
+        if (e.Button == 0)
+            WindowService.DragMove();
+    }
+
+    private readonly MudTheme _theme = new()
+    {
+        PaletteDark = new PaletteDark
+        {
+            Primary = "#00e5ff",
+            Secondary = "#7c4dff",
+            Tertiary = "#ff6090",
+            AppbarBackground = "#0f0c29",
+            Background = "#1a1a2e",
+            Surface = "#16213e",
+            DrawerBackground = "#16213e",
+            TextPrimary = "#e8e8e8",
+            TextSecondary = "#a0a0b8",
+            ActionDefault = "#a0a0b8",
+            Success = "#00e676",
+            Warning = "#ffab40",
+            Error = "#ff5252",
+            Info = "#40c4ff"
+        },
+        Typography = new Typography
+        {
+            Default = new DefaultTypography
+            {
+                FontFamily = new[] { "Inter", "Roboto", "Helvetica", "Arial", "sans-serif" }
+            }
+        }
+    };
+}

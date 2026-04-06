@@ -1,0 +1,275 @@
+@using System.IO
+@using WPFApplication.Models
+@using WPFApplication.Services
+@inject CleanerService Cleaner
+@inject ISnackbar Snackbar
+
+<MudGrid Spacing="3">
+
+    @* ── Summary Cards ── *@
+    <MudItem xs="12" sm="4">
+        <MudPaper Class="pa-5 d-flex flex-column align-center" Elevation="0"
+                  Style="background: linear-gradient(145deg, #0f3460 0%, #16213e 100%); border-radius: 16px; border: 1px solid rgba(0,229,255,0.15);">
+            <MudIcon Icon="@Icons.Material.Filled.Storage" Style="color:#00e5ff;" Size="Size.Large" />
+            <MudText Typo="Typo.h4" Class="mt-2" Style="font-weight:700; color:#00e5ff;">@FormatSize(_totalBytes)</MudText>
+            <MudText Typo="Typo.caption" Style="opacity:0.5; letter-spacing:1.5px; text-transform:uppercase;">Total Junk Found</MudText>
+        </MudPaper>
+    </MudItem>
+    <MudItem xs="12" sm="4">
+        <MudPaper Class="pa-5 d-flex flex-column align-center" Elevation="0"
+                  Style="background: linear-gradient(145deg, #1a1a40 0%, #16213e 100%); border-radius: 16px; border: 1px solid rgba(124,77,255,0.15);">
+            <MudIcon Icon="@Icons.Material.Filled.FolderOpen" Style="color:#7c4dff;" Size="Size.Large" />
+            <MudText Typo="Typo.h4" Class="mt-2" Style="font-weight:700; color:#7c4dff;">@_activeCount / @_categories.Count</MudText>
+            <MudText Typo="Typo.caption" Style="opacity:0.5; letter-spacing:1.5px; text-transform:uppercase;">Active Categories</MudText>
+        </MudPaper>
+    </MudItem>
+    <MudItem xs="12" sm="4">
+        <MudPaper Class="pa-5 d-flex flex-column align-center" Elevation="0"
+                  Style="background: linear-gradient(145deg, #1b1b3a 0%, #16213e 100%); border-radius: 16px; border: 1px solid rgba(0,230,118,0.15);">
+            <MudIcon Icon="@Icons.Material.Filled.TrendingUp" Style="color:#00e676;" Size="Size.Large" />
+            <MudText Typo="Typo.h6" Class="mt-2 text-center" Style="font-weight:700; color:#00e676;">@(_largestCategory?.Name ?? "—")</MudText>
+            <MudText Typo="Typo.caption" Style="opacity:0.5; letter-spacing:1.5px; text-transform:uppercase;">Largest Category</MudText>
+        </MudPaper>
+    </MudItem>
+
+    @* ── Chart Section ── *@
+    <MudItem xs="12">
+        <MudPaper Elevation="0" Class="pa-5" Style="border-radius: 16px; border: 1px solid rgba(255,255,255,0.05);">
+            <div class="d-flex justify-space-between align-center mb-4">
+                <MudText Typo="Typo.h6" Style="font-weight:600;">
+                    <MudIcon Icon="@Icons.Material.Filled.BarChart" Class="mr-1" Style="vertical-align:middle;" />
+                    Storage Breakdown
+                </MudText>
+                <MudSelect T="string" @bind-Value="_selectedChartView" Label="Chart View" Variant="Variant.Outlined"
+                           Dense="true" Style="max-width:200px;" Margin="Margin.Dense"
+                           AdornmentIcon="@Icons.Material.Filled.PieChart">
+                    <MudSelectItem Value="@("Bar")">Bar Chart</MudSelectItem>
+                    <MudSelectItem Value="@("Donut")">Donut Chart</MudSelectItem>
+                    <MudSelectItem Value="@("Pie")">Pie Chart</MudSelectItem>
+                </MudSelect>
+            </div>
+
+            @if (_scanned && _categories.Any(c => c.SizeInBytes > 0))
+            {
+                <MudChart T="double" ChartType="@CurrentChartType"
+                          ChartSeries="@_chartSeries"
+                          Labels="@_chartLabels"
+                          Width="100%" Height="350px"
+                          ChartOptions="@_chartOptions" />
+            }
+            else
+            {
+                <div class="d-flex flex-column align-center justify-center" style="height:200px; opacity:0.25;">
+                    <MudIcon Icon="@Icons.Material.Filled.Assessment" Style="font-size:64px;" />
+                    <MudText Typo="Typo.body1" Class="mt-3">Scan your system to see the breakdown</MudText>
+                </div>
+            }
+        </MudPaper>
+    </MudItem>
+
+    @* ── Action Buttons ── *@
+    <MudItem xs="12" Class="d-flex justify-center gap-4 my-1">
+        <MudButton Variant="Variant.Filled"
+                   StartIcon="@Icons.Material.Filled.Search"
+                   Color="Color.Info"
+                   Disabled="@_isScanning"
+                   Size="Size.Large"
+                   Style="border-radius:12px; text-transform:none; font-weight:600; letter-spacing:0.5px;"
+                   OnClick="ScanSystem">
+            @if (_isScanning) { <MudProgressCircular Size="Size.Small" Indeterminate="true" Class="mr-2" /> }
+            Scan System
+        </MudButton>
+        <MudButton Variant="Variant.Filled"
+                   StartIcon="@Icons.Material.Filled.Delete"
+                   Color="Color.Error"
+                   Disabled="@(!_scanned || _isScanning || !_categories.Any(c => c.IsSelected && c.SizeInBytes > 0))"
+                   Size="Size.Large"
+                   Style="border-radius:12px; text-transform:none; font-weight:600; letter-spacing:0.5px;"
+                   OnClick="CleanSystem">
+            Clean Selected
+        </MudButton>
+    </MudItem>
+
+    @* ── Category Table ── *@
+    <MudItem xs="12">
+        <MudPaper Elevation="0" Style="border-radius: 16px; overflow:hidden; border: 1px solid rgba(255,255,255,0.05);">
+            <MudTable Items="@_categories" Hover="true" Dense="true" Loading="@_isScanning"
+                      Breakpoint="Breakpoint.Sm" FixedHeader="true" Height="400px">
+                <HeaderContent>
+                    <MudTh Style="width:50px;">
+                        <MudCheckBox T="bool" Value="@_selectAll" ValueChanged="ToggleSelectAll" Color="Color.Primary" />
+                    </MudTh>
+                    <MudTh>Category</MudTh>
+                    <MudTh>Group</MudTh>
+                    <MudTh>Path</MudTh>
+                    <MudTh Style="width:100px; text-align:right;">Size</MudTh>
+                    <MudTh Style="width:180px;">Relative</MudTh>
+                </HeaderContent>
+                <RowTemplate>
+                    <MudTd>
+                        <MudCheckBox T="bool" @bind-Value="context.IsSelected" Color="Color.Primary" />
+                    </MudTd>
+                    <MudTd DataLabel="Category">
+                        <MudText Style="font-weight:500;">@context.Name</MudText>
+                    </MudTd>
+                    <MudTd DataLabel="Group">
+                        <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined"
+                                 Color="@GetGroupColor(context.Group)" Style="font-size:0.7rem;">
+                            @context.Group
+                        </MudChip>
+                    </MudTd>
+                    <MudTd DataLabel="Path">
+                        <MudTooltip Text="@context.Path" Placement="Placement.Top" Arrow="true">
+                            <MudText Typo="Typo.caption" Class="mono" Style="opacity:0.5; font-size:0.7rem;">@ShortenPath(context.Path)</MudText>
+                        </MudTooltip>
+                    </MudTd>
+                    <MudTd DataLabel="Size" Style="text-align:right;">
+                        <MudText Style="@($"font-weight:600; color:{GetSizeHexColor(context.SizeInBytes)}")">@context.DisplaySize</MudText>
+                    </MudTd>
+                    <MudTd DataLabel="Relative">
+                        <MudProgressLinear Value="@GetRelativeSize(context)" Color="@GetSizeColor(context.SizeInBytes)"
+                                           Rounded="true" Style="height:6px;" />
+                    </MudTd>
+                </RowTemplate>
+            </MudTable>
+        </MudPaper>
+    </MudItem>
+</MudGrid>
+
+@code {
+    private List<StorageCategory> _categories = new();
+    private bool _isScanning;
+    private bool _scanned;
+    private long _totalBytes;
+    private int _activeCount;
+    private StorageCategory? _largestCategory;
+    private bool _selectAll = true;
+    private string _selectedChartView = "Bar";
+
+    private List<ChartSeries<double>> _chartSeries = new();
+    private string[] _chartLabels = Array.Empty<string>();
+    private List<StorageCategory> _activeCategories = new();
+
+    private ChartType CurrentChartType => _selectedChartView switch
+    {
+        "Donut" => ChartType.Donut,
+        "Pie" => ChartType.Pie,
+        _ => ChartType.Bar
+    };
+    private ChartOptions _chartOptions = new()
+    {
+        ShowLegend = true,
+        ChartPalette = new[] { "#00e5ff", "#7c4dff", "#ff6090", "#00e676", "#ffab40", "#40c4ff", "#b388ff", "#64ffda", "#ffd740", "#ff8a80", "#82b1ff", "#ccff90", "#ea80fc", "#84ffff", "#f4ff81", "#ff80ab" }
+    };
+
+    protected override void OnInitialized()
+    {
+        _categories = Cleaner.GetCategories();
+    }
+
+    private async Task ScanSystem()
+    {
+        _isScanning = true;
+        _scanned = false;
+        _totalBytes = 0;
+        _activeCount = 0;
+        _largestCategory = null;
+        foreach (var cat in _categories)
+            cat.SizeInBytes = 0;
+        StateHasChanged();
+
+        foreach (var cat in _categories)
+        {
+            cat.SizeInBytes = await Cleaner.CalculateDirSizeAsync(cat.Path);
+            _totalBytes += cat.SizeInBytes;
+            StateHasChanged();
+        }
+
+        _scanned = true;
+        _isScanning = false;
+        _activeCount = _categories.Count(c => c.SizeInBytes > 0);
+        _largestCategory = _categories.Where(c => c.SizeInBytes > 0).OrderByDescending(c => c.SizeInBytes).FirstOrDefault();
+        UpdateChartData();
+        Snackbar.Add($"Scan complete — {FormatSize(_totalBytes)} of recoverable space found.", Severity.Info);
+    }
+
+    private async Task CleanSystem()
+    {
+        _isScanning = true;
+        StateHasChanged();
+
+        var toClean = _categories.Where(c => c.IsSelected && c.SizeInBytes > 0).ToList();
+        foreach (var cat in toClean)
+        {
+            await Cleaner.CleanDirectoryAsync(cat.Path);
+        }
+
+        _isScanning = false;
+        Snackbar.Add($"Cleaned {toClean.Count} categories!", Severity.Success);
+        await ScanSystem();
+    }
+
+    private void UpdateChartData()
+    {
+        _activeCategories = _categories.Where(c => c.SizeInBytes > 0).OrderByDescending(c => c.SizeInBytes).ToList();
+        _chartLabels = _activeCategories.Select(c => c.Name).ToArray();
+        var data = _activeCategories.Select(c => Math.Round(c.SizeInMB, 2)).ToArray();
+        _chartSeries = new List<ChartSeries<double>>
+        {
+            new() { Name = "Size (MB)", Data = data }
+        };
+    }
+
+    private void ToggleSelectAll(bool value)
+    {
+        _selectAll = value;
+        foreach (var cat in _categories)
+            cat.IsSelected = value;
+    }
+
+    private double GetRelativeSize(StorageCategory cat)
+    {
+        if (_totalBytes == 0) return 0;
+        return (double)cat.SizeInBytes / _totalBytes * 100.0;
+    }
+
+    private Color GetSizeColor(long bytes) => bytes switch
+    {
+        0 => Color.Default,
+        < 1024 * 1024 => Color.Success,
+        < 100L * 1024 * 1024 => Color.Warning,
+        _ => Color.Error
+    };
+
+    private string GetSizeHexColor(long bytes) => bytes switch
+    {
+        0 => "#666",
+        < 1024 * 1024 => "#00e676",
+        < 100L * 1024 * 1024 => "#ffab40",
+        _ => "#ff5252"
+    };
+
+    private Color GetGroupColor(string group) => group switch
+    {
+        "System" => Color.Info,
+        "Browser" => Color.Secondary,
+        "Developer" => Color.Tertiary,
+        _ => Color.Default
+    };
+
+    private static string ShortenPath(string path)
+    {
+        if (path.Length <= 45) return path;
+        var parts = path.Split(Path.DirectorySeparatorChar);
+        if (parts.Length <= 3) return path;
+        return $"{parts[0]}\\{parts[1]}\\...\\{parts[^1]}";
+    }
+
+    private static string FormatSize(long bytes) => bytes switch
+    {
+        < 1024 => $"{bytes} B",
+        < 1024 * 1024 => $"{bytes / 1024.0:F1} KB",
+        < 1024 * 1024 * 1024 => $"{bytes / (1024.0 * 1024.0):F1} MB",
+        _ => $"{bytes / (1024.0 * 1024.0 * 1024.0):F2} GB"
+    };
+}
